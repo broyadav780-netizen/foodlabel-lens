@@ -58,6 +58,62 @@ function renderSamples() {
     button.append(icon, name, action);
     samples.append(button);
   }
+  for (const id of ['compareA', 'compareB']) {
+    const select = $(`#${id}`);
+    for (const [key, food] of Object.entries(foods)) {
+      const option = document.createElement('option');
+      option.value = key;
+      option.textContent = food.name;
+      select.append(option);
+    }
+  }
+}
+
+function renderComparison() {
+  const first = foods[$('#compareA').value];
+  const second = foods[$('#compareB').value];
+  if (!first || !second) return;
+  $('#compareNameA').textContent = first.name;
+  $('#compareNameB').textContent = second.name;
+  const body = $('#compareRows');
+  body.replaceChildren();
+  const rows = [
+    ['Calories', 'calories', 'kcal'],
+    ['Sugar', 'sugar', 'g'],
+    ['Sodium', 'sodium', 'mg'],
+    ['Fibre', 'fibre', 'g'],
+  ];
+  for (const [label, key, unit] of rows) {
+    const row = document.createElement('tr');
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.textContent = label;
+    const a = document.createElement('td');
+    const b = document.createElement('td');
+    a.textContent = `${first[key]} ${unit}`;
+    b.textContent = `${second[key]} ${unit}`;
+    row.append(heading, a, b);
+    body.append(row);
+  }
+
+  const priority = profile.includes('allergy')
+    ? 'allergy'
+    : profile.includes('heart') || profile.includes('kidney')
+      ? 'sodium'
+      : profile.includes('diabetes') ? 'sugar' : 'score';
+  if (priority === 'allergy') {
+    $('#compareSummary').textContent = 'Ingredient and allergen data are not available for these examples. Check the full package statements yourself.';
+  } else if (priority === 'score') {
+    const aScore = analyzeFood(first, profile).score;
+    const bScore = analyzeFood(second, profile).score;
+    const winner = aScore === bScore ? 'Both examples have the same heuristic score.' : `${aScore > bScore ? first.name : second.name} has the higher illustrative score (${Math.max(aScore, bScore)} vs ${Math.min(aScore, bScore)}).`;
+    $('#compareSummary').textContent = `${winner} The score is not a health rating.`;
+  } else {
+    const valueA = first[priority];
+    const valueB = second[priority];
+    const lower = valueA === valueB ? 'The sample values are equal.' : `${valueA < valueB ? first.name : second.name} has less ${priority} per serving (${Math.min(valueA, valueB)} vs ${Math.max(valueA, valueB)} ${priority === 'sodium' ? 'mg' : 'g'}).`;
+    $('#compareSummary').textContent = `${lower} This is a label comparison, not medical guidance.`;
+  }
 }
 
 function toast(message) {
@@ -143,6 +199,7 @@ document.querySelectorAll('.profile-options button').forEach((button) => {
       toast('Profile selected for this visit; browser storage is unavailable.');
     }
     syncProfileControls();
+    renderComparison();
     toast(`${button.querySelector('b').textContent} lens selected`);
   });
 });
@@ -183,4 +240,9 @@ $('#saveProfile').addEventListener('click', () => {
     toast('Profile selected for this visit; browser storage is unavailable.');
   }
   syncProfileControls();
+  renderComparison();
 });
+
+$('#compareA').addEventListener('change', renderComparison);
+$('#compareB').addEventListener('change', renderComparison);
+renderComparison();

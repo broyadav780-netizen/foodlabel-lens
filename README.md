@@ -12,6 +12,7 @@ FoodLabel Lens is an educational prototype for comparing packaged-food nutrition
 - Explainable comparison heuristic with visible sugar, sodium, and fibre flags.
 - Optional browser-local profile reminders for blood sugar, heart health, kidney care, and allergy label review.
 - Side-by-side sample comparison section and illustrative alternatives.
+- Interactive per-serving comparison of sample foods with profile-aware nutrient summaries and corrected source values.
 - Responsive layout and accessible form errors.
 - No account, backend, tracking, external API, or nutrition data upload.
 
