@@ -1,0 +1,9 @@
+{
+  "name": "foodlabel-lens",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An educational nutrition-label comparison prototype with transparent, testable heuristics.",
+  "scripts": { "test": "node --test", "check": "node --check app.js && node --check nutrition.js" },
+  "engines": { "node": ">=20" }
+}

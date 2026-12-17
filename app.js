@@ -1,11 +1,186 @@
-const foods={noodles:{name:'Instant noodles',calories:410,sugar:3,sodium:840,fibre:2,swap:'Masala oats',swapText:'It has more fibre and typically less sodium per serving.'},oats:{name:'Masala oats',calories:176,sugar:1,sodium:184,fibre:5,swap:'Plain oats + vegetables',swapText:'Choose plain oats and add vegetables when you want even less sodium.'},biscuit:{name:'Cream biscuits',calories:240,sugar:14,sodium:160,fibre:1,swap:'Roasted chana',swapText:'It offers protein and fibre without the added sugar.'}};
-const sampleIcons={noodles:'≋',oats:'◒',biscuit:'◌'};let profile=[];try{const saved=JSON.parse(localStorage.getItem('foodlabel-lens-profile')||'[]');if(Array.isArray(saved))profile=saved.filter(x=>['diabetes','heart','kidney','allergy'].includes(x));}catch{}document.querySelectorAll('.checklist input').forEach(x=>x.checked=profile.includes(x.value));document.querySelectorAll('.profile-options button').forEach(x=>x.classList.toggle('selected',profile.includes(x.dataset.profile)));const samples=document.querySelector('#samples');
-samples.innerHTML=Object.entries(foods).map(([key,f])=>`<button class="sample" data-food="${key}"><span>${sampleIcons[key]}</span><b>${f.name}</b><small>Try analysis →</small></button>`).join('');
-document.querySelectorAll('#startScan,#demoScan').forEach(b=>b.addEventListener('click',()=>document.querySelector('#scanner').scrollIntoView()));
-document.querySelector('#openProfile').addEventListener('click',()=>document.querySelector('#profileDialog').showModal());
-document.querySelectorAll('.profile-options button').forEach(b=>b.addEventListener('click',()=>{profile=[b.dataset.profile];localStorage.setItem('foodlabel-lens-profile',JSON.stringify(profile));document.querySelectorAll('.checklist input').forEach(x=>x.checked=profile.includes(x.value));document.querySelectorAll('.profile-options button').forEach(x=>x.classList.toggle('selected',profile.includes(x.dataset.profile)));b.classList.add('selected');toast(`${b.querySelector('b').textContent} lens selected`)}));
-samples.addEventListener('click',e=>{const b=e.target.closest('.sample');if(!b)return;const f=foods[b.dataset.food];['foodName','calories','sugar','sodium','fibre'].forEach(k=>document.querySelector('#'+k).value=f[k==='foodName'?'name':k]);analyse(f)});
-document.querySelector('#analyse').addEventListener('click',()=>analyse({name:document.querySelector('#foodName').value||'This food',calories:+document.querySelector('#calories').value||0,sugar:+document.querySelector('#sugar').value||0,sodium:+document.querySelector('#sodium').value||0,fibre:+document.querySelector('#fibre').value||0,swap:'A less processed alternative',swapText:'Compare similar packs and choose the option with lower sodium and added sugar.'}));
-document.querySelector('#saveProfile').addEventListener('click',()=>{profile=[...document.querySelectorAll('.checklist input:checked')].map(x=>x.value);localStorage.setItem('foodlabel-lens-profile',JSON.stringify(profile));document.querySelectorAll('.profile-options button').forEach(x=>x.classList.toggle('selected',profile.includes(x.dataset.profile)));toast(profile.length?'Profile saved - your checks are personalised.':'No profile selected - showing general guidance.');});
-function analyse(f){let score=100-Math.min(35,f.sugar*2.3)-Math.min(35,f.sodium/22)+Math.min(15,f.fibre*3)-Math.max(0,(f.calories-250)/18);score=Math.max(18,Math.min(96,Math.round(score)));let flags=[];if(f.fibre>=4)flags.push(['good',`+ ${f.fibre}g fibre`]);if(f.sugar>8)flags.push(['alert',`${f.sugar}g sugar`]);if(f.sodium>300)flags.push(['watch',`${f.sodium}mg sodium`]);if(profile.includes('diabetes')&&f.sugar>5)flags.push(['alert','Watch blood sugar']);if(profile.includes('heart')&&f.sodium>200)flags.push(['alert','High for heart goal']);if(profile.includes('kidney')&&f.sodium>200)flags.push(['alert','Watch sodium for kidney care']);if(profile.includes('allergy'))flags.push(['watch','Review the ingredient and allergen statement']);if(!flags.length)flags.push(['good','No major flag']);document.querySelector('#score').textContent=score;document.querySelector('#scoreRing').style.background=`conic-gradient(var(--lime) 0 ${score}%,#3e6d5e ${score}%)`;document.querySelector('#verdict').textContent=score>70?'A mindful choice':score>45?'Enjoy occasionally':'Worth reconsidering';document.querySelector('#resultTitle').textContent=score>70?`${f.name} can fit your day.`:`${f.name} needs a closer look.`;document.querySelector('#resultText').textContent=score>70?`It offers a relatively balanced mix for this serving. Keep portions realistic and check the full ingredients list.`:`The serving contains nutrients worth watching, especially if you eat it often. This is a comparison tool, not a diagnosis.`;document.querySelector('#flags').innerHTML=flags.map(x=>`<span class="flag ${x[0]}">${x[1]}</span>`).join('');document.querySelector('#swapTitle').textContent=f.swap;document.querySelector('#swapText').textContent=f.swapText;document.querySelector('#result').classList.remove('hidden');document.querySelector('#result').scrollIntoView({behavior:'smooth',block:'center'});}
-function toast(t){const n=document.querySelector('#toast');n.textContent=t;n.classList.add('show');clearTimeout(window.t);window.t=setTimeout(()=>n.classList.remove('show'),2600)}
+import { analyzeFood, normalizeProfile, validateNutrients } from './nutrition.js';
+
+const foods = {
+  noodles: {
+    name: 'Instant noodles', calories: 410, sugar: 3, sodium: 840, fibre: 2,
+    swap: 'Masala oats',
+    swapText: 'Illustrative alternative only. Compare current package labels and serving sizes.',
+  },
+  oats: {
+    name: 'Masala oats', calories: 176, sugar: 1, sodium: 184, fibre: 5,
+    swap: 'Plain oats + vegetables',
+    swapText: 'Illustrative alternative only. Compare current package labels and serving sizes.',
+  },
+  biscuit: {
+    name: 'Cream biscuits', calories: 240, sugar: 14, sodium: 160, fibre: 1,
+    swap: 'Roasted chana',
+    swapText: 'Illustrative alternative only. Compare current package labels and serving sizes.',
+  },
+};
+
+const sampleIcons = { noodles: '≋', oats: '◒', biscuit: '◌' };
+const fields = ['calories', 'sugar', 'sodium', 'fibre'];
+const profileKey = 'foodlabel-lens-profile';
+const $ = (selector) => document.querySelector(selector);
+let profile = loadProfile();
+let toastTimer;
+
+function loadProfile() {
+  try {
+    return normalizeProfile(JSON.parse(localStorage.getItem(profileKey) || '[]'));
+  } catch {
+    return [];
+  }
+}
+
+function syncProfileControls() {
+  document.querySelectorAll('.checklist input').forEach((input) => {
+    input.checked = profile.includes(input.value);
+  });
+  document.querySelectorAll('.profile-options button').forEach((button) => {
+    button.classList.toggle('selected', profile.includes(button.dataset.profile));
+  });
+}
+
+function renderSamples() {
+  const samples = $('#samples');
+  for (const [key, food] of Object.entries(foods)) {
+    const button = document.createElement('button');
+    button.className = 'sample';
+    button.type = 'button';
+    button.dataset.food = key;
+    const icon = document.createElement('span');
+    icon.textContent = sampleIcons[key];
+    const name = document.createElement('b');
+    name.textContent = food.name;
+    const action = document.createElement('small');
+    action.textContent = 'Try analysis';
+    button.append(icon, name, action);
+    samples.append(button);
+  }
+}
+
+function toast(message) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node.classList.remove('show'), 2600);
+}
+
+function clearInputError() {
+  const error = $('#inputError');
+  error.textContent = '';
+  error.hidden = true;
+  document.querySelectorAll('#manualForm input').forEach((input) => {
+    input.removeAttribute('aria-invalid');
+  });
+}
+
+function showInputError(message, fieldId) {
+  const input = fieldId ? $(`#${fieldId}`) : null;
+  const error = $('#inputError');
+  error.textContent = message;
+  error.hidden = false;
+  $('#result').classList.add('hidden');
+  if (input) {
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+  }
+}
+
+function getManualValues() {
+  const raw = Object.fromEntries(fields.map((id) => [id, $(`#${id}`).value]));
+  return validateNutrients(raw);
+}
+
+function renderFlags(flags) {
+  const container = $('#flags');
+  container.replaceChildren();
+  for (const item of flags) {
+    const flag = document.createElement('span');
+    flag.className = `flag ${item.kind}`;
+    flag.textContent = item.text;
+    container.append(flag);
+  }
+}
+
+function renderResult(food) {
+  const result = analyzeFood(food, profile);
+  $('#score').textContent = result.score;
+  $('#scoreRing').style.background = `conic-gradient(var(--lime) 0 ${result.score}%,#3e6d5e ${result.score}%)`;
+  $('#verdict').textContent = result.verdict;
+  $('#resultTitle').textContent = result.title;
+  $('#resultText').textContent = result.explanation;
+  renderFlags(result.flags);
+  $('#swapTitle').textContent = food.swap;
+  $('#swapText').textContent = food.swapText;
+  $('#result').classList.remove('hidden');
+  $('#result').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function setFormValues(food) {
+  $('#foodName').value = food.name;
+  for (const id of fields) $(`#${id}`).value = food[id];
+  clearInputError();
+}
+
+syncProfileControls();
+renderSamples();
+
+document.querySelectorAll('#startScan, #demoScan').forEach((button) => {
+  button.addEventListener('click', () => $('#scanner').scrollIntoView());
+});
+
+$('#openProfile').addEventListener('click', () => $('#profileDialog').showModal());
+
+document.querySelectorAll('.profile-options button').forEach((button) => {
+  button.addEventListener('click', () => {
+    profile = normalizeProfile([button.dataset.profile]);
+    try {
+      localStorage.setItem(profileKey, JSON.stringify(profile));
+    } catch {
+      toast('Profile selected for this visit; browser storage is unavailable.');
+    }
+    syncProfileControls();
+    toast(`${button.querySelector('b').textContent} lens selected`);
+  });
+});
+
+$('#samples').addEventListener('click', (event) => {
+  const button = event.target.closest('.sample');
+  if (!button) return;
+  const food = foods[button.dataset.food];
+  if (!food) return;
+  setFormValues(food);
+  renderResult(food);
+});
+
+$('#manualForm').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const validated = getManualValues();
+  if (!validated.ok) {
+    const [first] = validated.errors;
+    showInputError(first.message, first.field);
+    return;
+  }
+  clearInputError();
+  const name = $('#foodName').value.trim().slice(0, 80) || 'This food';
+  renderResult({
+    name,
+    ...validated.values,
+    swap: 'Compare another product',
+    swapText: 'Compare similar products per serving and review the complete ingredient and allergen statement.',
+  });
+});
+
+$('#saveProfile').addEventListener('click', () => {
+  profile = normalizeProfile([...document.querySelectorAll('.checklist input:checked')].map((input) => input.value));
+  try {
+    localStorage.setItem(profileKey, JSON.stringify(profile));
+    toast(profile.length ? 'Profile saved; explanations will reflect your selections.' : 'Profile cleared; showing general comparisons.');
+  } catch {
+    toast('Profile selected for this visit; browser storage is unavailable.');
+  }
+  syncProfileControls();
+});
