@@ -2,7 +2,7 @@
 
 FoodLabel Lens is an educational prototype for comparing packaged-food nutrition labels. It accepts sample data or per-serving values entered by a user, shows the inputs behind a simple comparison score, and adds reminders for selected priorities.
 
-**Live demo:** https://broyadav780-netizen.github.io/foodlabel-lens/  
+**Try on a phone or laptop:** [Open the live FoodLabel Lens demo](https://broyadav780-netizen.github.io/foodlabel-lens/)
 **Status:** Frontend prototype; no OCR, medical advice, diagnosis, allergen detection, or food database.
 
 ## Features
